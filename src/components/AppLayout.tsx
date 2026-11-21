@@ -17,7 +17,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <FocusSessionProvider>
           <div className="min-h-screen flex w-full">
             <AppSidebar />
-            <div className="flex-1 flex flex-col">
+            <div className="flex min-w-0 flex-1 flex-col">
               <header className="h-12 flex items-center border-b border-border">
                 <SidebarTrigger className="ml-2" />
               </header>

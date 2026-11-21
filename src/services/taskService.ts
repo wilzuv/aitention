@@ -177,6 +177,21 @@ export async function fetchTasks(
   return (data ?? []).map(parseTask);
 }
 
+export async function fetchTaskById(
+  supabase: SupabaseClient,
+  id: string,
+  signal: AbortSignal,
+): Promise<Task | null> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .eq("id", id)
+    .abortSignal(signal)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? parseTask(data) : null;
+}
+
 export async function fetchLogsForTask(
   supabase: SupabaseClient,
   taskId: string

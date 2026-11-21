@@ -40,11 +40,14 @@ import {
 import { TaskCheckbox } from "@/components/ui/TaskCheckbox";
 import { useGoals } from "@/hooks/useGoals";
 import { supabase } from "@/integrations/supabase/client";
-import { CalendarIcon, Clock, ExternalLink, Flag, History, Plus, Target, Trash2, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArrowUpRight, CalendarIcon, Clock, ExternalLink, Flag, History, Pencil, Plus, Target, Trash2, X } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { MetadataChip } from "@/components/tasks/MetadataChip";
 import { RecurrencePopover } from "@/components/tasks/RecurrencePopover";
 import { TaskLogList } from "@/components/tasks/TaskLogList";
+import { TaskTextField } from "@/components/tasks/TaskTextField";
+import { EntityReferenceLink } from "@/components/ui/EntityReferenceLink";
+import { EntityText } from "@/components/ui/EntityText";
 import { format, isToday, isTomorrow } from "date-fns";
 import { cn } from "@/lib/utils";
 import { showErrorToast } from "@/lib/utils";
@@ -112,7 +115,11 @@ interface TaskEnjoyment {
 
 // ── Component ────────────────────────────────────────────────────────
 
-export function TaskDetailModal({
+export function TaskDetailModal(props: TaskDetailModalProps) {
+  return <TaskDetails {...props} />;
+}
+
+export function TaskDetails({
   task,
   open,
   onOpenChange,
@@ -124,11 +131,14 @@ export function TaskDetailModal({
   onOpenTask,
   mode = "edit",
   defaultDate,
-}: TaskDetailModalProps) {
+  page = false,
+  completing = false,
+}: TaskDetailModalProps & { page?: boolean; completing?: boolean }) {
   const isCreateMode = mode === "create" && !task;
 
   // ── Create-mode hooks (called unconditionally for Rules of Hooks) ──
   const navigateTo = useNavigate();
+  const location = useLocation();
   // Only the createTask mutation is used here — skipList keeps this modal (which
   // AppLayout mounts on every route) from fetching the entire tasks table.
   const { createTask } = useTasks({ onOpenTask, skipList: true });
@@ -170,6 +180,7 @@ export function TaskDetailModal({
 
   // ── Edit-mode state ────────────────────────────────────────────────
   const [notesOpen, setNotesOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
 
   // ── Create-mode state ──────────────────────────────────────────────
   const [dirty, setDirty] = useState(false);
@@ -344,20 +355,22 @@ export function TaskDetailModal({
   useEffect(() => {
     if (task && !isCreateMode) {
       setTitle(task.title);
-      setNotes(task.notes ?? "");
-      setSuccessCriteria(task.success_criteria ?? "");
-      setEstimatedMinutes(task.estimated_minutes?.toString() ?? "");
-      setNotesOpen(!!task.notes);
+      setEditingTitle(false);
       setOpenChip(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task?.id]);
+
+  useEffect(() => {
+    if (!isCreateMode) setEstimatedMinutes(task?.estimated_minutes?.toString() ?? "");
+  }, [isCreateMode, task?.id, task?.estimated_minutes]);
 
   // ── Reset: create mode (when dialog opens) ─────────────────────────
   useEffect(() => {
     if (open && isCreateMode) {
       setTitle("");
       setNotes("");
+      setNotesOpen(false);
       setSuccessCriteria("");
       setEstimatedMinutes("");
       setDirty(false);
@@ -620,18 +633,6 @@ export function TaskDetailModal({
     if (persistedTokens.length > 0) {
       setTitle(finalTitle);
     }
-  };
-
-  const handleSaveNotes = () => {
-    if (!task || !onUpdate) return;
-    const trimmed = notes.trim();
-    if (trimmed !== (task.notes ?? "")) onUpdate(task.id, { notes: trimmed || null });
-  };
-
-  const handleSaveCriteria = () => {
-    if (!task || !onUpdate) return;
-    const trimmed = successCriteria.trim();
-    if (trimmed !== (task.success_criteria ?? "")) onUpdate(task.id, { success_criteria: trimmed || null });
   };
 
   const handleSaveEstimate = () => {
@@ -987,10 +988,10 @@ export function TaskDetailModal({
   const selectedScheduledDate = parseDate(task.scheduled_date);
   const selectedDueDate = parseDate(task.due_date);
 
-  const completeAndClose = (checked: boolean) => {
-    if (!checked || isDone || isDiscarded) return;
+  const complete = (checked: boolean) => {
+    if (!checked || isDone || isDiscarded || completing) return;
     onComplete?.(task.id);
-    onOpenChange(false);
+    if (!page) onOpenChange(false);
   };
 
 
@@ -1032,427 +1033,511 @@ export function TaskDetailModal({
       }
     }
 
-    if (e.key === "Enter") { e.preventDefault(); handleSaveTitle(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (page) e.currentTarget.blur();
+      else handleSaveTitle();
+    }
   };
+
+  const titleRow = (
+    <div className="flex min-w-0 items-start gap-2.5">
+      <TaskCheckbox
+        label={isDone ? "Task complete" : "Complete task"}
+        checked={isDone}
+        onChange={complete}
+        disabled={isDone || isDiscarded || completing}
+        size="md"
+        className="mt-1.5 shrink-0"
+      />
+      {page && !editingTitle ? (
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          <h1 className="min-w-0 break-words font-display text-2xl font-bold tracking-tight sm:text-3xl">
+            <EntityText text={task.title} />
+          </h1>
+          <button
+            type="button"
+            aria-label="Edit task name"
+            className="mt-1 shrink-0 rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => { setTitle(task.title); setEditingTitle(true); }}
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <div className="min-w-0 flex-1">
+          <HighlightedInput
+            value={title}
+            tokens={parsed.tokens}
+            onChange={(val) => { setTitle(val); handleNameInlineContext(val, nameInputRef.current?.selectionStart ?? val.length); }}
+            onKeyDown={handleEditTitleKeyDown}
+            onCaretChange={(caret) => handleNameInlineContext(title, caret)}
+            onFocus={() => handleNameInlineContext(title, nameInputRef.current?.selectionStart ?? title.length)}
+            onBlur={() => {
+              if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+              blurTimeoutRef.current = setTimeout(() => {
+                setShowNameGoalDropdown(false);
+                blurTimeoutRef.current = null;
+              }, 150);
+              handleSaveTitle();
+              if (page) setEditingTitle(false);
+            }}
+            inputRef={nameInputRef as React.RefObject<HTMLInputElement>}
+            placeholder="Task name"
+          />
+          <GoalAutocomplete
+            query={nameGoalQuery}
+            goals={goalOptions}
+            selectedGoalId={effectiveGoalId}
+            onSelect={insertNameGoal}
+            visible={showNameGoalDropdown}
+            emptyLabel={goalOptions.length === 0 ? "No active weekly goals" : "No goals found"}
+            activeIdx={goalActiveIdx}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  const properties = (
+    <div className={cn("flex gap-1.5", page ? "flex-col items-start gap-2" : "flex-wrap items-center")}>
+      {/* Date chip */}
+      <Popover open={openChip === "date"} onOpenChange={(o) => setOpenChip(o ? "date" : null)}>
+        <PopoverTrigger asChild>
+          <span className="inline-flex min-w-0 max-w-full"><MetadataChip
+            icon={<CalendarIcon className="w-3 h-3" />}
+            label="Schedule"
+            showLabel={page}
+            value={formatDateWithRelative(task.scheduled_date)}
+            active={openChip === "date"}
+          /></span>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={selectedScheduledDate}
+            onSelect={(date) => {
+              if (date) onReschedule?.(task.id, format(date, "yyyy-MM-dd"));
+              setOpenChip(null);
+            }}
+            initialFocus
+            className="p-3 pointer-events-auto"
+          />
+        </PopoverContent>
+      </Popover>
+
+      {/* Deadline chip */}
+      <Popover open={openChip === "deadline"} onOpenChange={(o) => setOpenChip(o ? "deadline" : null)}>
+        <PopoverTrigger asChild>
+          <span className="inline-flex min-w-0 max-w-full"><MetadataChip
+            icon={<Flag className="w-3 h-3" />}
+            label="Deadline"
+            showLabel={page}
+            value={task.due_date ? formatDateWithRelative(task.due_date) : undefined}
+            muted
+            active={openChip === "deadline"}
+          /></span>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-0" align="start">
+          <Calendar
+            mode="single"
+            selected={selectedDueDate}
+            onSelect={(date) => {
+              if (date) onUpdate?.(task.id, { due_date: format(date, "yyyy-MM-dd") });
+              setOpenChip(null);
+            }}
+            initialFocus
+            className="p-3 pointer-events-auto"
+          />
+          {task.due_date && (
+            <div className="px-3 pb-2">
+              <Button variant="ghost" size="sm" className="h-6 text-xs w-full" onClick={() => { onUpdate?.(task.id, { due_date: null }); setOpenChip(null); }}>
+                Clear deadline
+              </Button>
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+
+      {/* Estimate chip */}
+      <Popover open={openChip === "estimate"} onOpenChange={(o) => { if (!o) handleSaveEstimate(); setOpenChip(o ? "estimate" : null); }}>
+        <PopoverTrigger asChild>
+          <span className="inline-flex min-w-0 max-w-full"><MetadataChip
+            icon={<Clock className="w-3 h-3" />}
+            label="Estimate"
+            showLabel={page}
+            value={(() => {
+              const mins = parseEstimateInput(estimatedMinutes);
+              if (!isNaN(mins) && mins > 0) return formatEstimateDisplay(mins);
+              return undefined;
+            })()}
+            active={openChip === "estimate"}
+          /></span>
+        </PopoverTrigger>
+        <PopoverContent className="w-auto p-2" align="start">
+          <div className="space-y-2">
+            <div className="flex gap-1.5">
+              {[30, 60, 180].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => { setEstimatedMinutes(String(mins)); onUpdate?.(task.id, { estimated_minutes: mins }); setOpenChip(null); }}
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors",
+                    parseEstimateInput(estimatedMinutes) === mins
+                      ? "bg-primary/10 text-primary border-primary/30"
+                      : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/20"
+                  )}
+                >
+                  {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="text"
+                value={estimatedMinutes}
+                onChange={(e) => setEstimatedMinutes(e.target.value)}
+                onBlur={() => {
+                  const mins = parseEstimateInput(estimatedMinutes);
+                  if (!isNaN(mins) && mins > 0) {
+                    onUpdate?.(task.id, { estimated_minutes: mins });
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const mins = parseEstimateInput(estimatedMinutes);
+                    if (!isNaN(mins) && mins > 0) {
+                      onUpdate?.(task.id, { estimated_minutes: mins });
+                    }
+                    setOpenChip(null);
+                  }
+                }}
+                placeholder="e.g. 45 or 1.5h"
+                className="w-24 h-7 text-xs"
+              />
+              <span className="text-xs text-muted-foreground">
+                {(() => {
+                  const mins = parseEstimateInput(estimatedMinutes);
+                  return !isNaN(mins) && mins > 0 && estimatedMinutes.toLowerCase().includes("h")
+                    ? `= ${mins}min`
+                    : "min";
+                })()}
+              </span>
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      {/* Goal chip */}
+      <div className="inline-flex min-w-0 max-w-full items-center gap-0.5">
+        <Popover open={openChip === "goal"} onOpenChange={(o) => setOpenChip(o ? "goal" : null)}>
+          <PopoverTrigger asChild>
+            <span className="inline-flex min-w-0 max-w-full"><MetadataChip
+              icon={<Target className="w-3 h-3" />}
+              label="Goal"
+              showLabel={page}
+              value={linkedGoal?.title ?? undefined}
+              active={openChip === "goal"}
+            /></span>
+          </PopoverTrigger>
+          <PopoverContent className="p-0 w-[280px]" align="start">
+            <Command>
+              <CommandInput placeholder="Search goals..." />
+              <CommandList>
+                <CommandEmpty>No goals found.</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem onSelect={clearEditGoal}>No goal</CommandItem>
+                  {sortedGoals.map((goal) => (
+                    <CommandItem
+                      key={goal.id}
+                      value={`${goal.title} ${goal.status ?? "open"}`}
+                      onSelect={() => selectEditGoal(goal.id)}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="truncate text-xs">{goal.title}</span>
+                        <span className="text-xs uppercase tracking-wide text-muted-foreground">{goal.status ?? "open"}</span>
+                      </div>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+        {linkedGoal && (
+          <button
+            type="button"
+            onClick={() => navigateTo(`/goals?open=${linkedGoal.id}`)}
+            className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:text-primary"
+            title="Open goal"
+          >
+            <ExternalLink className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+
+      {/* Recurrence chip — always visible for all tasks */}
+      <RecurrencePopover
+        recType={editRecType}
+        daysOfWeek={editDaysOfWeek}
+        intervalDays={editIntervalDays}
+        dayOfMonth={editDayOfMonth}
+        intervalMonths={editIntervalMonths}
+        anchor={editAnchor}
+        isActive={!!editRecurrenceRule}
+        showLabel={page}
+        displayValue={editRecurrenceRule ? describeRecurrence(editRecurrenceRule) : undefined}
+        open={openChip === "recurrence"}
+        onOpenChange={(o) => {
+          if (o) initEditRecurrenceForm(editRecurrenceRule);
+          setOpenChip(o ? "recurrence" : null);
+        }}
+        onTypeChange={(newType) => {
+          setEditRecType(newType);
+          if (newType === "fixed_weekly" && editDaysOfWeek.length === 0) setEditDaysOfWeek([1, 2, 3, 4, 5]);
+          const rule: RecurrenceRule = { type: newType, anchor: editAnchor };
+          if (newType === "fixed_weekly") rule.days_of_week = editDaysOfWeek.length > 0 ? editDaysOfWeek : [1, 2, 3, 4, 5];
+          if (newType === "interval") rule.interval_days = parseInt(editIntervalDays, 10) || 7;
+          if (newType === "monthly") { rule.day_of_month = parseInt(editDayOfMonth, 10) || new Date().getDate(); rule.interval_months = parseInt(editIntervalMonths, 10) || 1; }
+          handleEditRecurrenceChange(rule);
+        }}
+        onDaysOfWeekChange={(next) => {
+          setEditDaysOfWeek(next);
+          const rule = buildEditRecurrenceRule();
+          rule.days_of_week = next;
+          handleEditRecurrenceChange(rule);
+        }}
+        onIntervalDaysChange={(v) => {
+          setEditIntervalDays(v);
+          const val = parseInt(v, 10);
+          if (!isNaN(val) && val > 0) {
+            const rule = buildEditRecurrenceRule();
+            rule.interval_days = val;
+            handleEditRecurrenceChange(rule);
+          }
+        }}
+        onDayOfMonthChange={(v) => {
+          setEditDayOfMonth(v);
+          const val = parseInt(v, 10);
+          if (!isNaN(val) && val >= 1 && val <= 31) {
+            const rule = buildEditRecurrenceRule();
+            rule.day_of_month = val;
+            handleEditRecurrenceChange(rule);
+          }
+        }}
+        onIntervalMonthsChange={(v) => {
+          setEditIntervalMonths(v);
+          const val = parseInt(v, 10);
+          if (!isNaN(val) && val > 0) {
+            const rule = buildEditRecurrenceRule();
+            rule.interval_months = val;
+            handleEditRecurrenceChange(rule);
+          }
+        }}
+        onAnchorChange={(newAnchor) => {
+          setEditAnchor(newAnchor);
+          const rule = buildEditRecurrenceRule();
+          rule.anchor = newAnchor;
+          handleEditRecurrenceChange(rule);
+        }}
+        onRemove={() => { handleEditRecurrenceRemove(); setOpenChip(null); }}
+      />
+          </div>
+  );
+
+  const stats = (rescheduleCount > 0 || hasEnjoyment || (sessionStats?.totalMinutes ?? 0) > 0) && (
+    <div className="space-y-2">
+      {/* Reschedule count indicator */}
+      {rescheduleCount > 0 && (
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <History className="w-3 h-3" />
+          rescheduled {rescheduleCount}x
+        </div>
+      )}
+
+      {/* Enjoyment stats */}
+      {hasEnjoyment && (
+        <div className="flex items-center gap-2 rounded-md bg-secondary/30 px-2.5 py-1.5">
+          <span className="text-xs text-muted-foreground">Enjoyment</span>
+          <span className="text-xs font-medium">{prettyEnjoyment}/7</span>
+          <span className="text-xs text-muted-foreground">
+            avg from {enjoyment?.count} {sessionsText}
+          </span>
+        </div>
+      )}
+
+      {/* Time spent stats */}
+      {sessionStats && sessionStats.totalMinutes > 0 && (
+        <div className="flex items-center gap-2 rounded-md bg-secondary/30 px-2.5 py-1.5">
+          <Clock className="w-3 h-3 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">Time spent</span>
+          <span className="text-xs font-medium">
+            {formatDuration(sessionStats.totalMinutes)}
+          </span>
+          <span className="text-xs text-muted-foreground">
+            from {sessionStats.sessionCount} {sessionStats.sessionCount === 1 ? "session" : "sessions"}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+
+  const context = (
+    <div key={task.id} className={cn("space-y-5", page && "space-y-6")}>
+      <TaskTextField
+        label="Notes"
+        value={task.notes}
+        placeholder="Add context, links, or details…"
+        onSave={(value) => onUpdate?.(task.id, { notes: value })}
+      />
+      <TaskTextField
+        label="Success criteria"
+        value={task.success_criteria}
+        placeholder="This is done when…"
+        onSave={(value) => onUpdate?.(task.id, { success_criteria: value })}
+      />
+      {page && task.reflection && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Reflection</h2>
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+            <EntityText text={task.reflection} />
+          </p>
+        </section>
+      )}
+    </div>
+  );
+
+  const actions = (
+    <div className="flex items-center gap-2 pt-2 border-t border-border">
+      {!isDone && !isDiscarded && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setShowConfirmDiscard(true)}
+          className="text-xs gap-1 text-muted-foreground"
+        >
+          <X className="w-3 h-3" />
+          Discard
+        </Button>
+      )}
+      {onDelete && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setShowConfirmDelete(true)}
+          className="text-xs gap-1 text-destructive hover:text-destructive"
+        >
+          <Trash2 className="w-3 h-3" />
+          Delete
+        </Button>
+      )}
+    </div>
+  );
+
+  const confirmations = (
+    <>
+      <AlertDialog open={showConfirmDiscard} onOpenChange={setShowConfirmDiscard}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard this task?</AlertDialogTitle>
+            <AlertDialogDescription>You can still see it later in discarded tasks.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { onDiscard?.(task.id); if (!page) onOpenChange(false); }}>Discard</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showConfirmDelete} onOpenChange={setShowConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {task.recurrence_rule
+                ? "Delete this recurring task?"
+                : "Delete this task permanently?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {task.recurrence_rule
+                ? "This will permanently delete this recurring task and its completion history. This action cannot be undone."
+                : "This action cannot be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                onDelete?.(task.id);
+                if (!page) onOpenChange(false);
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+
+  if (page) {
+    return (
+      <article className="space-y-6">
+        {titleRow}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <aside className="space-y-4 rounded-xl border bg-card p-4 lg:col-start-2 lg:row-start-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Properties</h2>
+              <Badge variant={isDone ? "default" : "secondary"}>
+                {isDone ? "Done" : isDiscarded ? "Discarded" : "Open"}
+              </Badge>
+            </div>
+            {properties}
+            {task.project_id && (
+              <EntityReferenceLink kind="project" id={task.project_id} text="Project unavailable" />
+            )}
+            {stats}
+            {actions}
+          </aside>
+          <div className="min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
+            <div className="rounded-xl border bg-card p-4 sm:p-6">{context}</div>
+            <section className="rounded-xl border bg-card p-4 sm:p-6">
+              <TaskLogList key={task.id} taskId={task.id} defaultOpen />
+            </section>
+          </div>
+        </div>
+        {confirmations}
+      </article>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg" onPointerDownOutside={() => { handleSaveTitle(); handleSaveEstimate(); }}>
-        <DialogHeader>
+        <DialogHeader className="pr-8">
           <DialogTitle className="sr-only">Task details</DialogTitle>
+          <Link
+            to={`/tasks/${task.id}`}
+            state={{ from: location.pathname + location.search }}
+            onClick={(event) => {
+              if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                onOpenChange(false);
+              }
+            }}
+            className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary"
+          >
+            <ArrowUpRight className="h-3.5 w-3.5" />
+            Open full task
+          </Link>
         </DialogHeader>
-
         <div className="space-y-5">
-          {/* Title with checkbox */}
-          <div className="flex items-start gap-2.5 min-w-0">
-            <TaskCheckbox
-              checked={isDone}
-              onChange={completeAndClose}
-              disabled={isDone || isDiscarded}
-              size="md"
-              className="mt-1.5 shrink-0"
-            />
-            <div className="min-w-0 flex-1">
-              <HighlightedInput
-                value={title}
-                tokens={parsed.tokens}
-                onChange={(val) => { setTitle(val); handleNameInlineContext(val, nameInputRef.current?.selectionStart ?? val.length); }}
-                onKeyDown={handleEditTitleKeyDown}
-                onCaretChange={(caret) => handleNameInlineContext(title, caret)}
-                onFocus={() => handleNameInlineContext(title, nameInputRef.current?.selectionStart ?? title.length)}
-                onBlur={() => {
-                  if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
-                  blurTimeoutRef.current = setTimeout(() => {
-                    setShowNameGoalDropdown(false);
-                    blurTimeoutRef.current = null;
-                  }, 150);
-                  handleSaveTitle();
-                }}
-                inputRef={nameInputRef as React.RefObject<HTMLInputElement>}
-                placeholder="Task name"
-              />
-              <GoalAutocomplete
-                query={nameGoalQuery}
-                goals={goalOptions}
-                selectedGoalId={effectiveGoalId}
-                onSelect={insertNameGoal}
-                visible={showNameGoalDropdown}
-                emptyLabel={goalOptions.length === 0 ? "No active weekly goals" : "No goals found"}
-                activeIdx={goalActiveIdx}
-              />
-            </div>
-          </div>
-
-          {/* ── Chip row ─────────────────────────────────── */}
-          <div className="flex flex-wrap gap-1.5 items-center">
-            {/* Date chip */}
-            <Popover open={openChip === "date"} onOpenChange={(o) => setOpenChip(o ? "date" : null)}>
-              <PopoverTrigger asChild>
-                <span className="inline-flex"><MetadataChip
-                  icon={<CalendarIcon className="w-3 h-3" />}
-                  label="Schedule"
-                  value={formatDateWithRelative(task.scheduled_date)}
-                  active={openChip === "date"}
-                /></span>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={selectedScheduledDate}
-                  onSelect={(date) => {
-                    if (date) onReschedule?.(task.id, format(date, "yyyy-MM-dd"));
-                    setOpenChip(null);
-                  }}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-
-            {/* Deadline chip */}
-            <Popover open={openChip === "deadline"} onOpenChange={(o) => setOpenChip(o ? "deadline" : null)}>
-              <PopoverTrigger asChild>
-                <span className="inline-flex"><MetadataChip
-                  icon={<CalendarIcon className="w-3 h-3" />}
-                  label="Deadline"
-                  value={task.due_date ? formatDateWithRelative(task.due_date) : undefined}
-                  muted
-                  active={openChip === "deadline"}
-                /></span>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={selectedDueDate}
-                  onSelect={(date) => {
-                    if (date) onUpdate?.(task.id, { due_date: format(date, "yyyy-MM-dd") });
-                    setOpenChip(null);
-                  }}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-                {task.due_date && (
-                  <div className="px-3 pb-2">
-                    <Button variant="ghost" size="sm" className="h-6 text-xs w-full" onClick={() => { onUpdate?.(task.id, { due_date: null }); setOpenChip(null); }}>
-                      Clear deadline
-                    </Button>
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
-
-            {/* Estimate chip */}
-            <Popover open={openChip === "estimate"} onOpenChange={(o) => { if (!o) handleSaveEstimate(); setOpenChip(o ? "estimate" : null); }}>
-              <PopoverTrigger asChild>
-                <span className="inline-flex"><MetadataChip
-                  icon={<Clock className="w-3 h-3" />}
-                  label="Estimate"
-                  value={(() => {
-                    const mins = parseEstimateInput(estimatedMinutes);
-                    if (!isNaN(mins) && mins > 0) return formatEstimateDisplay(mins);
-                    return undefined;
-                  })()}
-                  active={openChip === "estimate"}
-                /></span>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-2" align="start">
-                <div className="space-y-2">
-                  <div className="flex gap-1.5">
-                    {[30, 60, 180].map((mins) => (
-                      <button
-                        key={mins}
-                        type="button"
-                        onClick={() => { setEstimatedMinutes(String(mins)); onUpdate?.(task.id, { estimated_minutes: mins }); setOpenChip(null); }}
-                        className={cn(
-                          "px-2.5 py-1 rounded-md text-xs font-medium border transition-colors",
-                          parseEstimateInput(estimatedMinutes) === mins
-                            ? "bg-primary/10 text-primary border-primary/30"
-                            : "border-border text-muted-foreground hover:text-foreground hover:border-foreground/20"
-                        )}
-                      >
-                        {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      type="text"
-                      value={estimatedMinutes}
-                      onChange={(e) => setEstimatedMinutes(e.target.value)}
-                      onBlur={() => {
-                        const mins = parseEstimateInput(estimatedMinutes);
-                        if (!isNaN(mins) && mins > 0) {
-                          onUpdate?.(task.id, { estimated_minutes: mins });
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const mins = parseEstimateInput(estimatedMinutes);
-                          if (!isNaN(mins) && mins > 0) {
-                            onUpdate?.(task.id, { estimated_minutes: mins });
-                          }
-                          setOpenChip(null);
-                        }
-                      }}
-                      placeholder="e.g. 45 or 1.5h"
-                      className="w-24 h-7 text-xs"
-                    />
-                    <span className="text-xs text-muted-foreground">
-                      {(() => {
-                        const mins = parseEstimateInput(estimatedMinutes);
-                        return !isNaN(mins) && mins > 0 && estimatedMinutes.toLowerCase().includes("h")
-                          ? `= ${mins}min`
-                          : "min";
-                      })()}
-                    </span>
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-
-            {/* Goal chip */}
-            <div className="inline-flex items-center gap-0.5">
-              <Popover open={openChip === "goal"} onOpenChange={(o) => setOpenChip(o ? "goal" : null)}>
-                <PopoverTrigger asChild>
-                  <span className="inline-flex"><MetadataChip
-                    icon={<Target className="w-3 h-3" />}
-                    label="Goal"
-                    value={linkedGoal?.title ?? undefined}
-                    active={openChip === "goal"}
-                  /></span>
-                </PopoverTrigger>
-                <PopoverContent className="p-0 w-[280px]" align="start">
-                  <Command>
-                    <CommandInput placeholder="Search goals..." />
-                    <CommandList>
-                      <CommandEmpty>No goals found.</CommandEmpty>
-                      <CommandGroup>
-                        <CommandItem onSelect={clearEditGoal}>No goal</CommandItem>
-                        {sortedGoals.map((goal) => (
-                          <CommandItem
-                            key={goal.id}
-                            value={`${goal.title} ${goal.status ?? "open"}`}
-                            onSelect={() => selectEditGoal(goal.id)}
-                          >
-                            <div className="flex w-full items-center justify-between gap-2">
-                              <span className="truncate text-xs">{goal.title}</span>
-                              <span className="text-xs uppercase tracking-wide text-muted-foreground">{goal.status ?? "open"}</span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-              {linkedGoal && (
-                <button
-                  type="button"
-                  onClick={() => navigateTo(`/goals?open=${linkedGoal.id}`)}
-                  className="rounded p-0.5 text-muted-foreground hover:text-primary transition-colors"
-                  title="Open goal"
-                >
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            {/* Recurrence chip — always visible for all tasks */}
-            <RecurrencePopover
-              recType={editRecType}
-              daysOfWeek={editDaysOfWeek}
-              intervalDays={editIntervalDays}
-              dayOfMonth={editDayOfMonth}
-              intervalMonths={editIntervalMonths}
-              anchor={editAnchor}
-              isActive={!!editRecurrenceRule}
-              displayValue={editRecurrenceRule ? describeRecurrence(editRecurrenceRule) : undefined}
-              open={openChip === "recurrence"}
-              onOpenChange={(o) => {
-                if (o) initEditRecurrenceForm(editRecurrenceRule);
-                setOpenChip(o ? "recurrence" : null);
-              }}
-              onTypeChange={(newType) => {
-                setEditRecType(newType);
-                if (newType === "fixed_weekly" && editDaysOfWeek.length === 0) setEditDaysOfWeek([1, 2, 3, 4, 5]);
-                const rule: RecurrenceRule = { type: newType, anchor: editAnchor };
-                if (newType === "fixed_weekly") rule.days_of_week = editDaysOfWeek.length > 0 ? editDaysOfWeek : [1, 2, 3, 4, 5];
-                if (newType === "interval") rule.interval_days = parseInt(editIntervalDays, 10) || 7;
-                if (newType === "monthly") { rule.day_of_month = parseInt(editDayOfMonth, 10) || new Date().getDate(); rule.interval_months = parseInt(editIntervalMonths, 10) || 1; }
-                handleEditRecurrenceChange(rule);
-              }}
-              onDaysOfWeekChange={(next) => {
-                setEditDaysOfWeek(next);
-                const rule = buildEditRecurrenceRule();
-                rule.days_of_week = next;
-                handleEditRecurrenceChange(rule);
-              }}
-              onIntervalDaysChange={(v) => {
-                setEditIntervalDays(v);
-                const val = parseInt(v, 10);
-                if (!isNaN(val) && val > 0) {
-                  const rule = buildEditRecurrenceRule();
-                  rule.interval_days = val;
-                  handleEditRecurrenceChange(rule);
-                }
-              }}
-              onDayOfMonthChange={(v) => {
-                setEditDayOfMonth(v);
-                const val = parseInt(v, 10);
-                if (!isNaN(val) && val >= 1 && val <= 31) {
-                  const rule = buildEditRecurrenceRule();
-                  rule.day_of_month = val;
-                  handleEditRecurrenceChange(rule);
-                }
-              }}
-              onIntervalMonthsChange={(v) => {
-                setEditIntervalMonths(v);
-                const val = parseInt(v, 10);
-                if (!isNaN(val) && val > 0) {
-                  const rule = buildEditRecurrenceRule();
-                  rule.interval_months = val;
-                  handleEditRecurrenceChange(rule);
-                }
-              }}
-              onAnchorChange={(newAnchor) => {
-                setEditAnchor(newAnchor);
-                const rule = buildEditRecurrenceRule();
-                rule.anchor = newAnchor;
-                handleEditRecurrenceChange(rule);
-              }}
-              onRemove={() => { handleEditRecurrenceRemove(); setOpenChip(null); }}
-            />
-          </div>
-
-          {/* Reschedule count indicator */}
-          {rescheduleCount > 0 && (
-            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-              <History className="w-3 h-3" />
-              rescheduled {rescheduleCount}x
-            </div>
-          )}
-
-          {/* Enjoyment stats */}
-          {hasEnjoyment && (
-            <div className="flex items-center gap-2 rounded-md bg-secondary/30 px-2.5 py-1.5">
-              <span className="text-xs text-muted-foreground">Enjoyment</span>
-              <span className="text-xs font-medium">{prettyEnjoyment}/7</span>
-              <span className="text-xs text-muted-foreground">
-                avg from {enjoyment?.count} {sessionsText}
-              </span>
-            </div>
-          )}
-
-          {/* Time spent stats */}
-          {sessionStats && sessionStats.totalMinutes > 0 && (
-            <div className="flex items-center gap-2 rounded-md bg-secondary/30 px-2.5 py-1.5">
-              <Clock className="w-3 h-3 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">Time spent</span>
-              <span className="text-xs font-medium">
-                {formatDuration(sessionStats.totalMinutes)}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                from {sessionStats.sessionCount} {sessionStats.sessionCount === 1 ? "session" : "sessions"}
-              </span>
-            </div>
-          )}
-
-          {/* ── Success criteria (always visible) ───────────── */}
-          <Textarea
-            value={successCriteria}
-            onChange={(e) => setSuccessCriteria(e.target.value)}
-            onBlur={handleSaveCriteria}
-            placeholder="This is done when..."
-            className="min-h-[70px] text-sm resize-none"
-          />
-
-          {/* Notes (optional) */}
-          {notesOpen || notes ? (
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              onBlur={handleSaveNotes}
-              placeholder="Add context, links, or details..."
-              className="min-h-[70px] text-sm resize-none"
-            />
-          ) : (
-            <button
-              onClick={() => setNotesOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-2.5 py-1.5 rounded-md border border-dashed border-border hover:border-foreground/30"
-            >
-              <Plus className="w-3 h-3" />
-              Add notes
-            </button>
-          )}
-
-          {/* Activity log */}
-          <TaskLogList taskId={task.id} />
-
-          {/* Actions */}
-          <div className="flex items-center gap-2 pt-2 border-t border-border">
-            {!isDone && !isDiscarded && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowConfirmDiscard(true)}
-                className="text-xs gap-1 text-muted-foreground"
-              >
-                <X className="w-3 h-3" />
-                Discard
-              </Button>
-            )}
-            {onDelete && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setShowConfirmDelete(true)}
-                className="text-xs gap-1 text-destructive hover:text-destructive"
-              >
-                <Trash2 className="w-3 h-3" />
-                Delete
-              </Button>
-            )}
-          </div>
+          {titleRow}
+          {properties}
+          {stats}
+          {context}
+          <TaskLogList key={task.id} taskId={task.id} />
+          {actions}
         </div>
-        <AlertDialog open={showConfirmDiscard} onOpenChange={setShowConfirmDiscard}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Discard this task?</AlertDialogTitle>
-              <AlertDialogDescription>You can still see it later in discarded tasks.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={() => { onDiscard?.(task.id); onOpenChange(false); }}>Discard</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-
-        <AlertDialog open={showConfirmDelete} onOpenChange={setShowConfirmDelete}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {task.recurrence_rule
-                  ? "Delete this recurring task?"
-                  : "Delete this task permanently?"}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {task.recurrence_rule
-                  ? "This will permanently delete this recurring task and its completion history. This action cannot be undone."
-                  : "This action cannot be undone."}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  onDelete?.(task.id);
-                  onOpenChange(false);
-                }}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >Delete</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        {confirmations}
       </DialogContent>
     </Dialog>
   );

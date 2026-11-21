@@ -4,6 +4,7 @@
 // Mood logs and free-text notes are merged into a single timeline grouped by
 // day, newest first. Add via the dialogs; edit/delete inline.
 
+import { EntityText } from "@/components/ui/EntityText";
 import { useMemo, useState } from "react";
 import { format, parseISO, isToday, isYesterday, subDays } from "date-fns";
 import { Smile, FileText, Pencil, Trash2, Check, X } from "lucide-react";
@@ -343,7 +344,7 @@ function JournalEntryItem({
       <span className="w-12 shrink-0 pt-0.5 text-xs text-muted-foreground/50">{time}</span>
       <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-400" />
       <p className="min-w-0 flex-1 whitespace-pre-wrap text-sm text-foreground/90">
-        {entry.content}
+        <EntityText text={entry.content} />
       </p>
       <button
         className="rounded p-1 text-muted-foreground/50 opacity-0 transition-all hover:bg-secondary/50 hover:text-muted-foreground group-hover:opacity-100"

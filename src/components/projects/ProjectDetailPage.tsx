@@ -1,3 +1,4 @@
+import { EntityText } from "@/components/ui/EntityText";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Pencil, Eye, EyeOff } from "lucide-react";
@@ -83,7 +84,7 @@ export function ProjectDetailPage() {
           </div>
           {project.description && (
             <p className="mb-6 text-sm text-muted-foreground leading-relaxed">
-              {project.description}
+              <EntityText text={project.description} />
             </p>
           )}
 

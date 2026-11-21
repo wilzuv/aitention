@@ -6,20 +6,22 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { EntityText } from "@/components/ui/EntityText";
 import { useTaskLogs } from "@/hooks/useTaskLogs";
 
 interface TaskLogListProps {
   taskId: string;
+  defaultOpen?: boolean;
 }
 
 function formatLoggedAt(iso: string): string {
   return format(new Date(iso), "MMM d, h:mm a");
 }
 
-export function TaskLogList({ taskId }: TaskLogListProps) {
+export function TaskLogList({ taskId, defaultOpen = false }: TaskLogListProps) {
   const { logs, isLoading, insertLog } = useTaskLogs(taskId);
   const [note, setNote] = useState("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const saving = insertLog.isPending;
 
   async function handleLog() {
@@ -81,8 +83,8 @@ export function TaskLogList({ taskId }: TaskLogListProps) {
                 <span className="text-xs text-muted-foreground shrink-0 w-24 pt-0.5">
                   {formatLoggedAt(log.logged_at)}
                 </span>
-                <span className="text-xs text-foreground/80 break-words whitespace-pre-wrap">
-                  {log.note}
+                <span className="min-w-0 text-xs text-foreground/80 break-words whitespace-pre-wrap">
+                  <EntityText text={log.note} />
                 </span>
               </li>
             ))}

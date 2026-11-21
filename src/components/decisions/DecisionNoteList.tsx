@@ -1,3 +1,4 @@
+import { EntityText } from "@/components/ui/EntityText";
 import { useState } from "react";
 import { format } from "date-fns";
 import { useDecisionNotes } from "@/hooks/useDecisionNotes";
@@ -57,7 +58,7 @@ export function DecisionNoteList({ decisionId }: DecisionNoteListProps) {
                 {formatCreatedAt(n.created_at)}
               </span>
               <span className="text-xs text-foreground/80 break-words whitespace-pre-wrap">
-                {n.note}
+                <EntityText text={n.note} />
               </span>
             </li>
           ))}

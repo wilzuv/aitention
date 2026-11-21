@@ -18,6 +18,7 @@ interface RecurrencePopoverProps {
   isActive: boolean;
   /** Text to show on the chip (e.g. "every monday") */
   displayValue: string | undefined;
+  showLabel?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTypeChange: (type: RecurrenceRule["type"]) => void;
@@ -38,6 +39,7 @@ export function RecurrencePopover({
   anchor,
   isActive,
   displayValue,
+  showLabel,
   open,
   onOpenChange,
   onTypeChange,
@@ -51,11 +53,12 @@ export function RecurrencePopover({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <span>
+        <span className="max-w-full">
           <MetadataChip
             icon={<Repeat className="w-3 h-3" />}
             label="Repeat"
             value={displayValue}
+            showLabel={showLabel}
             muted
             iconOnly={!isActive}
             active={open}

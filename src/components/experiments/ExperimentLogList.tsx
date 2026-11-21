@@ -1,3 +1,4 @@
+import { EntityText } from "@/components/ui/EntityText";
 import { useState } from "react";
 import { format } from "date-fns";
 import { useExperimentLogs } from "@/hooks/useExperimentLogs";
@@ -57,7 +58,7 @@ export function ExperimentLogList({ experimentId }: ExperimentLogListProps) {
                 {formatLoggedAt(log.logged_at)}
               </span>
               <span className="text-xs text-foreground/80 break-words">
-                {log.note}
+                <EntityText text={log.note} />
               </span>
             </li>
           ))}

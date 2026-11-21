@@ -1,3 +1,4 @@
+import { EntityText } from "@/components/ui/EntityText";
 import { useState } from "react";
 import { format } from "date-fns";
 import { ChevronRight } from "lucide-react";
@@ -104,7 +105,7 @@ export function GoalLogList({ goalId }: GoalLogListProps) {
                   <StatusChangeRow log={log} />
                 ) : (
                   <span className="text-xs text-foreground/80 break-words whitespace-pre-wrap">
-                    {log.note}
+                    <EntityText text={log.note} />
                   </span>
                 )}
               </li>

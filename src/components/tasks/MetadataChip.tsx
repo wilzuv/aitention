@@ -7,6 +7,7 @@ interface MetadataChipProps {
   label: string;
   /** Shown when a value is set (replaces label) */
   value?: string;
+  showLabel?: boolean;
   /** Render smaller and more muted (for deadline, recurrence) */
   muted?: boolean;
   /** Show only the icon when unset (for deadline, recurrence) */
@@ -21,6 +22,7 @@ export function MetadataChip({
   icon,
   label,
   value,
+  showLabel,
   muted,
   iconOnly,
   active,
@@ -32,8 +34,9 @@ export function MetadataChip({
     <button
       type="button"
       onClick={onClick}
+      aria-label={hasValue ? `${label}: ${value}` : label}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border transition-colors",
+        "inline-flex max-w-full items-center gap-1 rounded-full border transition-colors",
         "text-xs leading-none whitespace-nowrap",
         muted ? "px-1.5 py-0.5" : "px-2 py-0.5",
         hasValue
@@ -44,7 +47,8 @@ export function MetadataChip({
       )}
     >
       {icon}
-      {hasValue ? value : !iconOnly ? label : null}
+      {hasValue && showLabel && <span className="shrink-0 text-muted-foreground">{label}</span>}
+      {hasValue ? <span className="truncate">{value}</span> : !iconOnly || showLabel ? label : null}
     </button>
   );
 }

@@ -28,6 +28,7 @@ const Experiments = lazy(() => import("./pages/Experiments"));
 const Projects = lazy(() => import("./pages/Projects"));
 const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
 const Tasks = lazy(() => import("./pages/Tasks"));
+const TaskDetail = lazy(() => import("./pages/TaskDetail"));
 const Journal = lazy(() => import("./pages/Journal"));
 const Planning = lazy(() => import("./pages/Planning"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -84,6 +85,7 @@ function ProtectedRoutes() {
           <Route path="/projects" element={<Projects />} />
           <Route path="/projects/:id" element={<ProjectDetail />} />
           <Route path="/tasks" element={<Tasks />} />
+          <Route path="/tasks/:id" element={<TaskDetail />} />
           <Route path="/journal" element={<Journal />} />
           <Route path="/planning" element={<Planning />} />
           <Route path="/skills" element={<Skills />} />

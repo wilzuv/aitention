@@ -4,6 +4,7 @@ interface TaskCheckboxProps {
   disabled?: boolean;
   size?: "sm" | "md";
   className?: string;
+  label?: string;
 }
 
 export function TaskCheckbox({
@@ -12,6 +13,7 @@ export function TaskCheckbox({
   disabled = false,
   size = "sm",
   className = "",
+  label,
 }: TaskCheckboxProps) {
   const dim = size === "sm" ? "w-4 h-4" : "w-5 h-5";
   const checkDim = size === "sm" ? 10 : 13;
@@ -23,6 +25,7 @@ export function TaskCheckbox({
 
   return (
     <button
+      type="button"
       onClick={handleClick}
       disabled={disabled}
       className={`flex-shrink-0 ${dim} rounded-full border-2 transition-colors flex items-center justify-center ${
@@ -30,6 +33,7 @@ export function TaskCheckbox({
           ? "bg-primary border-primary text-primary-foreground"
           : "border-muted-foreground/40 hover:border-primary/60"
       } ${disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer"} ${className}`}
+      aria-label={label}
       aria-checked={checked}
       role="checkbox"
     >

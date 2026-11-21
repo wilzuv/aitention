@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +16,17 @@ export function FoundationsListPage() {
 
   const [editing, setEditing] = useState<Foundation | null>(null);
   const [creating, setCreating] = useState(false);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const openId = searchParams.get("open");
+    if (!openId || isLoading) return;
+    const foundation = foundations.find((item) => item.id === openId);
+    if (foundation) setEditing(foundation);
+    const next = new URLSearchParams(searchParams);
+    next.delete("open");
+    setSearchParams(next, { replace: true });
+  }, [foundations, isLoading, searchParams, setSearchParams]);
 
   const openGoalCounts = useMemo(() => {
     const counts: Record<string, number> = {};

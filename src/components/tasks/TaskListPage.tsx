@@ -179,8 +179,13 @@ export function TaskListPage() {
                     </TableCell>
                     <TableCell className="font-medium max-w-xs">
                       <div className="flex items-center gap-1.5">
-                        <span
-                          className={`line-clamp-2 ${
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setDetailTaskId(task.id);
+                          }}
+                          className={`line-clamp-2 text-left ${
                             task.status === "done"
                               ? "text-muted-foreground line-through"
                               : task.status === "discarded"
@@ -189,7 +194,7 @@ export function TaskListPage() {
                           }`}
                         >
                           {task.title}
-                        </span>
+                        </button>
                         {task.recurrence_rule && (
                           <Repeat className="h-3 w-3 shrink-0 text-muted-foreground/40" />
                         )}

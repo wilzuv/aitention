@@ -1,9 +1,10 @@
+import { taskDetailKey } from "@/hooks/useTaskDetail";
 import { toast } from "@/hooks/use-toast";
 // src/hooks/useTasks.ts — Thin wrapper over taskService + recurrenceService
 import { useQuery, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
-import { truncate, undoToast, toastTitle, findInCache } from "@/lib/undoToast";
+import { truncate, undoToast, toastTitle } from "@/lib/undoToast";
 import type { Task, ScheduleHistoryEntry } from "@/types/daily";
 import * as taskService from "@/services/taskService";
 import * as recurrenceService from "@/services/recurrenceService";
@@ -64,30 +65,53 @@ export function useTasks(opts: UseTasksOptions = {}) {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["tasks"] });
     queryClient.invalidateQueries({ queryKey: ["recurrence_completions"] });
+    queryClient.invalidateQueries({ queryKey: ["project-items"] });
   };
 
-  const cachedTask = (id: string) => findInCache<Task>(queryClient, ["tasks"], id);
+  const taskLists = {
+    queryKey: ["tasks"],
+    predicate: (query: { queryKey: QueryKey }) => query.queryKey[1] !== "detail",
+  };
 
-  // ── Optimistic cache helpers ──
-  //
-  // Mutations invalidate every ["tasks"] query, so the UI would otherwise sit
-  // on stale rows until a full round trip + refetch completes — very visible on
-  // the Today list, where ticking a checkbox is the hottest interaction. These
-  // patch the cached lists up front and hand back a snapshot for rollback.
+  const cachedTask = (id: string) => {
+    const key = taskDetailKey(id);
+    let task = queryClient.getQueryData<Task | null>(key) ?? null;
+    let updatedAt = task ? (queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) : 0;
+    // A detail query can be inactive during a reschedule elsewhere. Use the
+    // freshest cached occurrence so recurring completion uses the right date.
+    for (const [listKey, list] of queryClient.getQueriesData<Task[]>(taskLists)) {
+      const listUpdatedAt = queryClient.getQueryState(listKey)?.dataUpdatedAt ?? 0;
+      if (task && listUpdatedAt <= updatedAt) continue;
+      const match = list?.find((item) => item.id === id);
+      if (match) {
+        task = match;
+        updatedAt = listUpdatedAt;
+      }
+    }
+    return task;
+  };
 
-  type TasksSnapshot = [QueryKey, Task[] | undefined][];
+  type TasksSnapshot = [QueryKey, Task[] | Task | null | undefined][];
 
-  const patchTaskInCache = (id: string, patch: Partial<Task>): TasksSnapshot => {
-    const previous = queryClient.getQueriesData<Task[]>({ queryKey: ["tasks"] });
-    queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (list) =>
-      list?.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+  const patchTaskInCache = (id: string, patch: Partial<Task>, removeFromList = false): TasksSnapshot => {
+    const key = taskDetailKey(id);
+    const detail = queryClient.getQueryData<Task | null>(key);
+    const previous: TasksSnapshot = queryClient.getQueriesData<Task[]>(taskLists);
+    if (detail) {
+      previous.push([key, detail]);
+      queryClient.setQueryData(key, { ...detail, ...patch });
+    }
+    queryClient.setQueriesData<Task[]>(taskLists, (list) =>
+      removeFromList
+        ? list?.filter((t) => t.id !== id)
+        : list?.map((t) => (t.id === id ? { ...t, ...patch } : t)),
     );
     return previous;
   };
 
   const removeTaskFromCache = (id: string): TasksSnapshot => {
-    const previous = queryClient.getQueriesData<Task[]>({ queryKey: ["tasks"] });
-    queryClient.setQueriesData<Task[]>({ queryKey: ["tasks"] }, (list) =>
+    const previous = queryClient.getQueriesData<Task[]>(taskLists);
+    queryClient.setQueriesData<Task[]>(taskLists, (list) =>
       list?.filter((t) => t.id !== id),
     );
     return previous;
@@ -221,7 +245,7 @@ export function useTasks(opts: UseTasksOptions = {}) {
     mutationFn: (id: string) => taskService.discardTask(supabase, id),
     onMutate: (id: string) => ({
       title: cachedTask(id)?.title ?? "Task",
-      previous: removeTaskFromCache(id),
+      previous: patchTaskInCache(id, { status: "discarded", discarded_at: new Date().toISOString() }, true),
     }),
     onError: (_error, _id, context) => restoreTasksCache(context?.previous),
     onSuccess: (_, id, context) => {
