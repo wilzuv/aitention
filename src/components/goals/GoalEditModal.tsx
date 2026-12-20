@@ -51,6 +51,7 @@ export function GoalEditModal({ goal, onClose }: GoalEditModalProps) {
   const [title, setTitle] = useState(goal?.title ?? "");
   const [notes, setNotes] = useState(goal?.notes ?? "");
   const [status, setStatus] = useState<string>(goal?.status ?? "open");
+  const [deadline, setDeadline] = useState(goal?.deadline ?? "");
   const [reviewDate, setReviewDate] = useState(goal?.review_date ?? "");
   const [foundationId, setFoundationId] = useState<string>(
     goal?.foundation_id ?? NO_FOUNDATION
@@ -69,6 +70,7 @@ export function GoalEditModal({ goal, onClose }: GoalEditModalProps) {
           notes: notes || null,
           status: status === "open" ? null : (status as GoalStatus),
           reviewDate: reviewDate || null,
+          deadline: deadline || null,
           foundationId: foundation,
         });
       } else {
@@ -76,6 +78,7 @@ export function GoalEditModal({ goal, onClose }: GoalEditModalProps) {
           title,
           notes: notes || undefined,
           reviewDate: reviewDate || undefined,
+          deadline: deadline || undefined,
           foundationId: foundation,
         });
       }
@@ -158,7 +161,7 @@ export function GoalEditModal({ goal, onClose }: GoalEditModalProps) {
             )}
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Review date</label>
+              <label className="text-sm font-medium">Next review</label>
               <div className="flex items-center gap-2">
                 <Input
                   type="date"
@@ -177,6 +180,11 @@ export function GoalEditModal({ goal, onClose }: GoalEditModalProps) {
                   </Button>
                 )}
               </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="goal-deadline" className="text-sm font-medium">Deadline</label>
+              <Input id="goal-deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
             </div>
 
             {isEdit && goal && (

@@ -42,6 +42,7 @@ export function useGoals(opts: UseGoalsOptions = {}) {
         notes: goal.notes ?? undefined,
         parentGoalId: goal.parent_goal_id ?? undefined,
         reviewDate: goal.review_date ?? undefined,
+        deadline: goal.deadline ?? undefined,
         foundationId: goal.foundation_id ?? undefined,
       });
     },
@@ -56,6 +57,7 @@ export function useGoals(opts: UseGoalsOptions = {}) {
         status: updates.status as GoalStatus | null | undefined,
         parentGoalId: updates.parent_goal_id,
         reviewDate: updates.review_date,
+        deadline: updates.deadline,
         foundationId: updates.foundation_id,
       });
     },

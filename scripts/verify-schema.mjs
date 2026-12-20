@@ -52,6 +52,12 @@ try {
   await assert.rejects(pg.query('insert into tasks(title,scheduled_date,user_id,goal_id) values ($1,$2,$3,$4)',['Bad link','2026-01-01',bob,goal.id]),/foreign key/);
   await assert.rejects(pg.query('insert into goal_logs(user_id,goal_id,note) values ($1,$2,$3)',[bob,goal.id,'Bad link']),/foreign key/);
   await pg.query('insert into goal_logs(user_id,goal_id,note) values ($1,$2,$3)',[alice,goal.id,'Synthetic note']);
+  await pg.query("update goals set review_date = '2027-01-15', deadline = '2027-03-01' where id=$1",[goal.id]);
+  await pg.query("update goals set review_date = '2027-01-16' where id=$1",[goal.id]);
+  await pg.query("insert into goal_logs(user_id,goal_id,kind,note) values ($1,$2,'review',$3)",[alice,goal.id,'Evidence reviewed']);
+  await assert.rejects(pg.query("insert into goal_logs(user_id,goal_id,kind,note) values ($1,$2,'review',$3)",[alice,goal.id,' ']),/goal_logs_check/);
+  const dates = (await pg.query('select review_date::text, deadline::text from goals where id=$1',[goal.id])).rows[0];
+  assert.deepEqual(dates,{review_date:'2027-01-16',deadline:'2027-03-01'});
   await pg.query('update tasks set goal_id=$1 where id=$2',[goal.id,task.id]);
   await pg.query('delete from goals where id=$1',[goal.id]);
   const remaining=(await pg.query('select user_id,goal_id from tasks where id=$1',[task.id])).rows[0];

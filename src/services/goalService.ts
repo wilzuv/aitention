@@ -8,10 +8,9 @@ export type GoalInsert = TablesInsert<"goals">;
 export type GoalUpdate = TablesUpdate<"goals">;
 export type GoalStatus = "done" | "failed" | "dropped";
 
-export type GoalLogKind = "note" | "status_change";
+export type GoalLogKind = "note" | "status_change" | "review";
 
-// An entry on a goal's activity timeline: either a freeform note or an
-// automatic record of a status transition.
+// An entry on a goal's activity timeline: a note, a review, or a status transition.
 export interface GoalLog {
   id: string;
   user_id: string;
@@ -28,6 +27,7 @@ export interface CreateGoalInput {
   notes?: string;
   parentGoalId?: string;
   reviewDate?: string;
+  deadline?: string;
   foundationId?: string | null;
 }
 
@@ -130,6 +130,7 @@ export async function createGoal(
     notes: input.notes ?? null,
     parent_goal_id: input.parentGoalId ?? null,
     review_date: input.reviewDate ?? null,
+    deadline: input.deadline ?? null,
     foundation_id: input.foundationId ?? null,
   };
 
@@ -152,6 +153,7 @@ export async function updateGoal(
     status: GoalStatus | null;
     parentGoalId: string | null;
     reviewDate: string | null;
+    deadline: string | null;
     foundationId: string | null;
   }>
 ): Promise<void> {
@@ -188,6 +190,7 @@ export async function updateGoal(
     patch.parent_goal_id = updates.parentGoalId;
   }
   if (updates.reviewDate !== undefined) patch.review_date = updates.reviewDate;
+  if (updates.deadline !== undefined) patch.deadline = updates.deadline;
 
   const { error } = await supabase.from("goals").update(patch).eq("id", id);
   if (error) throw error;
@@ -214,13 +217,13 @@ export async function fetchLogsForGoal(
 
 export async function insertGoalLog(
   supabase: SupabaseClient,
-  input: { goal_id: string; note: string; logged_at?: string }
+  input: { goal_id: string; note: string; logged_at?: string; kind?: "note" | "review" }
 ): Promise<GoalLog> {
   const { data, error } = await supabase
     .from("goal_logs")
     .insert({
       goal_id: input.goal_id,
-      kind: "note",
+      kind: input.kind ?? "note",
       note: input.note,
       logged_at: input.logged_at ?? new Date().toISOString(),
     })

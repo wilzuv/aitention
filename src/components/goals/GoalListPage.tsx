@@ -90,6 +90,7 @@ export function GoalListPage() {
       title: (g) => g.title,
       status: (g) => displayStatus(g),
       review: (g) => g.review_date,
+      deadline: (g) => g.deadline,
       updated: (g) => g.updated_at,
     },
     { key: "updated", dir: "desc" },
@@ -139,7 +140,8 @@ export function GoalListPage() {
               <TableRow>
                 <SortableTableHead sortKey="title" label="Title" sort={sort} />
                 <SortableTableHead sortKey="status" label="Status" sort={sort} />
-                <SortableTableHead sortKey="review" label="Review date" sort={sort} />
+                <SortableTableHead sortKey="review" label="Next review" sort={sort} />
+                <SortableTableHead sortKey="deadline" label="Deadline" sort={sort} />
                 <SortableTableHead sortKey="updated" label="Updated" sort={sort} />
               </TableRow>
             </TableHeader>
@@ -183,6 +185,9 @@ export function GoalListPage() {
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       {formatDate(goal.review_date)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {formatDate(goal.deadline)}
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       {formatDate(goal.updated_at)}

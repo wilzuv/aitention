@@ -137,9 +137,9 @@ CREATE TABLE public.goal_logs (
     from_status text,
     to_status text,
     logged_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT goal_logs_check CHECK (((kind <> 'note'::text) OR (note IS NOT NULL))),
+    CONSTRAINT goal_logs_check CHECK ((kind <> 'note' OR note IS NOT NULL) AND (kind <> 'review' OR (note IS NOT NULL AND btrim(note) <> ''))),
     CONSTRAINT goal_logs_from_status_check CHECK (((from_status IS NULL) OR (from_status = ANY (ARRAY['done'::text, 'failed'::text, 'dropped'::text])))),
-    CONSTRAINT goal_logs_kind_check CHECK ((kind = ANY (ARRAY['note'::text, 'status_change'::text]))),
+    CONSTRAINT goal_logs_kind_check CHECK ((kind = ANY (ARRAY['note'::text, 'status_change'::text, 'review'::text]))),
     CONSTRAINT goal_logs_to_status_check CHECK (((to_status IS NULL) OR (to_status = ANY (ARRAY['done'::text, 'failed'::text, 'dropped'::text]))))
 );
 
@@ -153,6 +153,7 @@ CREATE TABLE public.goals (
     user_id uuid DEFAULT auth.uid() NOT NULL,
     notes text,
     review_date date,
+    deadline date,
     closed_at timestamp with time zone,
     foundation_id uuid,
     project_id uuid,

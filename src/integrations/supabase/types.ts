@@ -156,6 +156,7 @@ export type Database = {
           notes: string | null
           parent_goal_id: string | null
           project_id: string | null
+          deadline: string | null
           review_date: string | null
           status: string | null
           title: string
@@ -171,6 +172,7 @@ export type Database = {
           notes?: string | null
           parent_goal_id?: string | null
           project_id?: string | null
+          deadline?: string | null
           review_date?: string | null
           status?: string | null
           title: string
@@ -186,6 +188,7 @@ export type Database = {
           notes?: string | null
           parent_goal_id?: string | null
           project_id?: string | null
+          deadline?: string | null
           review_date?: string | null
           status?: string | null
           title?: string

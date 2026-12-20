@@ -39,13 +39,14 @@ function StatusChangeRow({ log }: { log: GoalLog }) {
 export function GoalLogList({ goalId }: GoalLogListProps) {
   const { logs, isLoading, insertLog } = useGoalLogs(goalId);
   const [note, setNote] = useState("");
+  const [kind, setKind] = useState<"note" | "review">("note");
   const [open, setOpen] = useState(false);
   const saving = insertLog.isPending;
 
   async function handleLog() {
     const trimmed = note.trim();
-    if (!trimmed) return;
-    await insertLog.mutateAsync({ goal_id: goalId, note: trimmed });
+    if (!trimmed || saving) return;
+    await insertLog.mutateAsync({ goal_id: goalId, note: trimmed, kind });
     setNote("");
   }
 
@@ -71,10 +72,18 @@ export function GoalLogList({ goalId }: GoalLogListProps) {
       </CollapsibleTrigger>
 
       <CollapsibleContent className="space-y-3">
+        <label className="text-xs text-muted-foreground flex items-center gap-2">
+          Entry type
+          <select className="rounded border border-input bg-background px-2 py-1" value={kind}
+            onChange={(event) => setKind(event.target.value === "review" ? "review" : "note")}>
+            <option value="note">Update</option>
+            <option value="review">Review</option>
+          </select>
+        </label>
         <div className="flex gap-2">
           <textarea
             className="flex-1 min-h-[60px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-1 focus:ring-ring"
-            placeholder="Log an update..."
+            placeholder={kind === "review" ? "What did the review find?" : "Log an update..."}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {
@@ -86,7 +95,7 @@ export function GoalLogList({ goalId }: GoalLogListProps) {
             disabled={saving || !note.trim()}
             className="self-end px-3 py-2 rounded-md bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 hover:bg-primary/90 transition-colors"
           >
-            {saving ? "…" : "Log"}
+            {saving ? "…" : kind === "review" ? "Save review" : "Log"}
           </button>
         </div>
 
@@ -105,6 +114,7 @@ export function GoalLogList({ goalId }: GoalLogListProps) {
                   <StatusChangeRow log={log} />
                 ) : (
                   <span className="text-xs text-foreground/80 break-words whitespace-pre-wrap">
+                    {log.kind === "review" && <strong className="mr-1">Review:</strong>}
                     <EntityText text={log.note} />
                   </span>
                 )}

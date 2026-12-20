@@ -36,6 +36,7 @@ export const WRITE_TOOLS: ToolDef[] = [
         notes: { type: "string", description: "Resolution criteria — what does done look like?" },
         parent_goal_id: { type: "string", description: "Parent goal id for nesting." },
         review_date: { type: "string", format: "date", description: "When to next review this goal (YYYY-MM-DD)." },
+        deadline: { type: "string", format: "date", description: "When the goal is due, independent of next review (YYYY-MM-DD)." },
         project_id: { type: "string", description: "Project to file this goal under (see list_projects)." },
       },
       required: ["title"],
@@ -57,6 +58,7 @@ export const WRITE_TOOLS: ToolDef[] = [
         title: { type: "string" },
         notes: { type: "string", description: "Resolution criteria." },
         review_date: { type: ["string", "null"], format: "date", description: "Next review date (YYYY-MM-DD), or null to clear." },
+        deadline: { type: ["string", "null"], format: "date", description: "Goal deadline (YYYY-MM-DD), or null to clear. Does not change next review." },
         parent_goal_id: { type: ["string", "null"], description: "Parent goal id, or null to make it a root goal." },
         project_id: { type: ["string", "null"], description: "Project to file this under, or null to remove from its project." },
       },
@@ -470,6 +472,19 @@ export const WRITE_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: `${MCP_TOOL_PREFIX}review_goal`,
+    description: "Save a completed goal review as a distinct dated entry in the history. Does not change goal status, deadline, or next review date; use update_goal separately for those. Returns the review log entry.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        goal_id: { type: "string" },
+        note: { type: "string", description: "Review findings, evidence and conclusion." },
+        logged_at: { type: "string", format: "date-time", description: "When reviewed; defaults to now." },
+      },
+      required: ["goal_id", "note"],
+    },
+  },
+  {
     name: `${MCP_TOOL_PREFIX}create_project`,
     description:
       "Create a new project — a lightweight container that groups related work (tasks, goals, decisions, hypotheses, experiments, predictions). Both name and description are optional. New projects are active by default. Returns the created project; use its id as the project_id on the create/update write tools to file items under it.",
@@ -491,6 +506,7 @@ async function createGoal(c: ScopedClient, p: Params) {
     notes: p.notes ?? null,
     parent_goal_id: p.parent_goal_id ?? null,
     review_date: p.review_date ?? null,
+    deadline: p.deadline ?? null,
     project_id: p.project_id ?? null,
   };
 
@@ -520,6 +536,7 @@ async function updateGoal(c: ScopedClient, p: Params) {
   if (p.title !== undefined) patch.title = p.title;
   if (p.notes !== undefined) patch.notes = p.notes;
   if (p.review_date !== undefined) patch.review_date = p.review_date;
+  if (p.deadline !== undefined) patch.deadline = p.deadline;
   if (p.parent_goal_id !== undefined) patch.parent_goal_id = p.parent_goal_id;
   if (p.project_id !== undefined) patch.project_id = p.project_id;
   if (p.status !== undefined) {
@@ -1215,6 +1232,17 @@ async function logExperimentHandler(c: ScopedClient, p: Params) {
 }
 
 async function logGoalHandler(c: ScopedClient, p: Params) {
+  return insertGoalTimelineEntry(c, p, "note");
+}
+
+async function reviewGoalHandler(c: ScopedClient, p: Params) {
+  if (typeof p.note !== "string" || !p.note.trim()) {
+    throw new ValidationError("A non-empty review note is required.");
+  }
+  return insertGoalTimelineEntry(c, { ...p, note: p.note.trim() }, "review");
+}
+
+async function insertGoalTimelineEntry(c: ScopedClient, p: Params, kind: "note" | "review") {
   if (!p.goal_id) {
     throw new ValidationError("goal_id is required.");
   }
@@ -1225,7 +1253,7 @@ async function logGoalHandler(c: ScopedClient, p: Params) {
     .from("goal_logs")
     .insert({
       goal_id: p.goal_id,
-      kind: "note",
+      kind,
       note: p.note,
       logged_at: p.logged_at ?? isoNow(),
     })
@@ -1310,5 +1338,6 @@ export const WRITE_HANDLERS: Record<
   [`${MCP_TOOL_PREFIX}update_experiment`]: updateExperimentHandler,
   [`${MCP_TOOL_PREFIX}log_experiment`]: logExperimentHandler,
   [`${MCP_TOOL_PREFIX}log_goal`]: logGoalHandler,
+  [`${MCP_TOOL_PREFIX}review_goal`]: reviewGoalHandler,
   [`${MCP_TOOL_PREFIX}create_project`]: createProject,
 };

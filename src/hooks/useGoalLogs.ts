@@ -19,7 +19,7 @@ export function useGoalLogs(goalId: string | undefined) {
   });
 
   const insertLog = useMutation({
-    mutationFn: (input: { goal_id: string; note: string; logged_at?: string }) =>
+    mutationFn: (input: { goal_id: string; note: string; logged_at?: string; kind?: "note" | "review" }) =>
       insertGoalLog(supabase, input),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ["goal-logs", goalId ?? null] }),
